@@ -351,7 +351,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val executor = actionExecutor ?: return
         
         var stepCount = 0
-        val maxSteps = 50
+        // [分叉改动 quiet] 原上限 50 步对长时守课太短，任务会中途结束；放宽到 9999 步
+        val maxSteps = 9999
         
         var retryCount = 0
 
@@ -548,33 +549,29 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             saveCurrentMessages()
 
             if (isFinishAction) {
+                // [分叉改动 quiet] finish 不再结束任务、也不再把应用拉回前台汇报：
+                // 只视为模型的一次阶段汇报，更新悬浮窗状态后等待 20 秒继续守候循环，
+                // 适合守课场景（点完“下一步”后继续盯下一节），避免打断用户学习。
                 val completionMessage = extractFinishMessage(response.action) ?: result.message ?: resultMessageFallback(response.action)
-                FloatingWindowService.getInstance()?.updateStatus("已完成", stepCount, completionMessage)
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    taskCompletedMessage = completionMessage
-                )
-                // 确保返回应用
-                executor.bringAppToForeground()
-                Log.d("ChatViewModel", "任务完成(finish动作): $completionMessage")
-                return
+                FloatingWindowService.getInstance()?.updateStatus("守候中", stepCount, completionMessage)
+                Log.d("ChatViewModel", "[quiet] 收到 finish 汇报，继续守候: $completionMessage")
+                stepCount++
+                delay(20000)
+                continue
             }
             
             val isFinished = result.message != null && (result.message!!.contains("完成") || 
                 result.message!!.contains("finish"))
             
             if (isFinished) {
-                // 任务完成
+                // [分叉改动 quiet] 同 finish 处理：执行结果含“完成”也不结束任务、不拉前台，
+                // 只更新悬浮窗状态，等待 20 秒后继续守候循环。
                 val completionMessage = result.message ?: "任务已完成"
-                FloatingWindowService.getInstance()?.updateStatus("已完成", stepCount, completionMessage)
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    taskCompletedMessage = completionMessage
-                )
-                // 确保返回应用
-                executor.bringAppToForeground()
-                Log.d("ChatViewModel", "任务完成: $completionMessage")
-                return
+                FloatingWindowService.getInstance()?.updateStatus("守候中", stepCount, completionMessage)
+                Log.d("ChatViewModel", "[quiet] 执行结果提示完成，继续守候: $completionMessage")
+                stepCount++
+                delay(20000)
+                continue
             }
             
             if (!result.success) {
@@ -602,7 +599,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         messages = _uiState.value.messages + errorMsg
                     )
                     
-                    executor.bringAppToForeground()
+                    // [分叉改动 quiet] 出错终止时也不再把应用拉回前台，仅更新悬浮窗状态
                     return
                 }
                 
@@ -641,8 +638,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         isLoading = false,
                         error = result.message ?: "执行动作失败"
                     )
-                    // 失败也尝试返回应用
-                    executor.bringAppToForeground()
+                    // [分叉改动 quiet] 重试超限结束流程时也不再把应用拉回前台
                     Log.e("ChatViewModel", "重试超过上限，结束流程: ${result.message}")
                     return
                 }
@@ -665,7 +661,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             isLoading = false,
             error = "达到最大步数限制"
         )
-        executor.bringAppToForeground()
+        // [分叉改动 quiet] 循环结束时也不再把应用拉回前台，仅更新悬浮窗状态（见上方）
         Log.w("ChatViewModel", "达到最大步数限制")
     }
     

@@ -116,7 +116,8 @@ class ActionExecutor(private val service: AutoGLMAccessibilityService) {
         return when (metadata) {
             "finish" -> {
                 val message = actionObj.get("message")?.asString ?: "任务完成"
-                bringAppToForeground()
+                // [分叉改动 quiet] finish 动作执行时不再把应用拉回前台汇报，
+                // 由 ChatViewModel 将其视为阶段汇报并继续守候循环。
                 ExecuteResult(success = true, message = message)
             }
 

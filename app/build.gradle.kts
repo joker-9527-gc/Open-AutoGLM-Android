@@ -16,7 +16,8 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = 103
-        versionName = "1.0.3"
+        // [分叉改动 quiet] 版本名加后缀，与原版区分（守课静默版）
+        versionName = "1.0.6-quiet1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
